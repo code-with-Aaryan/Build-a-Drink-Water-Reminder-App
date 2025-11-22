@@ -1,0 +1,123 @@
+Here's a compact, clear breakdown of the core logic for a minimal drink-water reminder app — no UI code, just the behavior and data flow you need to implement.
+
+1. State & data
+
+Settings — small set of user-configurable values:
+
+interval_minutes (how often to remind)
+
+default_intake_ml (how much to log when user taps “I drank”)
+
+daily_target_ml (goal for the day)
+
+snooze_minutes (how long to postpone a reminder)
+
+Runtime state
+
+is_running (whether reminders are active)
+
+next_reminder_time (timestamp when next reminder should fire)
+
+timer_id (handle to scheduled callback, if using event loop)
+
+Logs
+
+A list of dated entries for each drink: { date, time, ml } used to compute daily totals.
+
+2. Scheduling reminders
+
+When user starts reminders:
+
+Compute next_reminder_time = now + interval_minutes.
+
+Schedule a callback (e.g., using tk.after, setTimeout, or a scheduler) to run at that time.
+
+Mark is_running = true.
+
+When the scheduled callback runs:
+
+Trigger the reminder (visual popup, sound, native notification).
+
+Immediately schedule the next reminder for now + interval_minutes (unless snoozed or stopped).
+
+3. Reminder interaction (what happens when a reminder fires)
+
+Show a reminder UI with options: I Drank, Snooze, Close.
+
+I Drank: log an intake entry with time = now and ml = default_intake_ml (or user-specified), update daily total, reset/schedule next reminder for now + interval_minutes.
+
+Snooze: schedule the next reminder at now + snooze_minutes (do not change the main interval schedule; snooze is a one-off postponement).
+
+Close (ignore): leave the next reminder scheduled at now + interval_minutes (or unchanged if snoozed).
+
+4. Logging & progress
+
+Each “I Drank” action appends an entry to today’s log.
+
+total_today = sum(entries for today).
+
+progress_percent = min(100, total_today / daily_target * 100).
+
+Persist logs to storage periodically or on every change so data survives restarts.
+
+5. Start / Stop behavior
+
+Start: validate settings, save them, schedule next reminder, set is_running.
+
+Stop: cancel any scheduled callback, clear is_running. Do not delete logs.
+
+6. Snooze handling
+
+Snooze cancels any existing scheduled reminder and schedules a one-off callback for now + snooze_minutes.
+
+After snooze fires and user acts (or dismisses), resume normal interval scheduling (i.e., next = now + interval).
+
+7. Daily rollover
+
+Detect date change (at midnight or on app resume):
+
+Create an empty log for the new date.
+
+Reset displayed progress for the new day.
+
+Keep historical logs for analytics.
+
+8. Persistence
+
+Save small JSON (or simple DB) with:
+
+Settings (interval, target, default intake)
+
+Logs keyed by date (list of time+ml)
+
+Load these at startup to restore the last state.
+
+9. Edge cases & safety
+
+If reminder interval is too small, avoid spamming — enforce a sensible minimum (e.g., 5 minutes).
+
+If app is closed and reopened: compute whether a reminder should have fired while closed. Options:
+
+Ignore missed reminders and schedule next = now + interval.
+
+Or optionally show a single “missed reminders” notification and prompt user to log.
+
+Handle conflicting file writes when persisting logs (write-then-rename pattern or atomic write).
+
+10. Minimal UX flow (sequence)
+
+User sets interval & target and presses Start.
+
+App schedules next_reminder = now + interval.
+
+When timer fires → show reminder popup.
+
+User chooses:
+
+I Drank → log intake → schedule next_reminder = now + interval.
+
+Snooze → schedule next_reminder = now + snooze.
+
+Close → schedule next_reminder = now + interval (or keep existing).
+
+Repeat until user presses Stop or app exits. Daily totals auto-reset at midnight.
